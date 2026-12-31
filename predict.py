@@ -6,6 +6,7 @@ as train_model.py.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -215,7 +216,8 @@ def predict_disease(image_path: Path, gradcam_output_path: Optional[Path] = None
     ]
 
     gradcam_filename = None
-    if gradcam_output_path is not None:
+    enable_gradcam = os.environ.get("ENABLE_GRADCAM", "true").lower() == "true"
+    if gradcam_output_path is not None and enable_gradcam:
         gradcam_filename = generate_gradcam(
             model, batch_tensor, rgb_uint8, best_idx, gradcam_output_path
         )
