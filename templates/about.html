@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}About &amp; Methodology — PlantCare AI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <h1>About the Project</h1>
+    <p>Deep Learning architecture, PlantVillage dataset pipeline, and verified model evaluation metrics.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container about-grid">
+    <div class="panel">
+      <h2>Project Objective</h2>
+      <p>
+        Plant diseases threaten global food security by reducing crop yield and quality. Manual field inspection is slow and error-prone. This project delivers an automated, real-time web application that classifies plant leaf diseases from user-uploaded images using Deep Learning and Computer Vision.
+      </p>
+
+      <h3>Dataset Information</h3>
+      <p>
+        Trained on the <strong>PlantVillage Dataset</strong> (<a href="https://www.kaggle.com/datasets/emmarex/plantdisease" target="_blank" rel="noopener">Kaggle: emmarex/plantdisease</a>). Images are resized to <code>224 &times; 224</code> RGB, normalized to <code>[0, 1]</code>, and split using stratified sampling (70% train / 15% validation / 15% test) with zero data leakage. Training-only augmentation (flips, rotation, zoom, contrast) improves generalization.
+      </p>
+
+      <h3>Deep Learning Methodology</h3>
+      <ul>
+        <li><strong>Baseline CNN:</strong> 4-block Convolutional Neural Network with BatchNormalization, MaxPooling, GlobalAveragePooling, and Dropout.</li>
+        <li><strong>Transfer Learning (MobileNetV2):</strong> ImageNet-pretrained MobileNetV2 backbone with custom classification head, EarlyStopping, ModelCheckpoint, and ReduceLROnPlateau.</li>
+        <li><strong>Explainability (Grad-CAM):</strong> Gradient-weighted Class Activation Mapping highlights the exact leaf regions influencing the prediction.</li>
+      </ul>
+
+      <h3>Technologies Used</h3>
+      <div class="tech-tags">
+        <span>Python 3.11</span><span>TensorFlow &amp; Keras</span><span>MobileNetV2</span>
+        <span>OpenCV</span><span>Scikit-Learn</span><span>Flask</span>
+        <span>HTML5 / CSS3 / JS</span><span>Grad-CAM</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Model Evaluation Metrics</h2>
+      {% if metrics %}
+      <p class="muted-text">Actual metrics recorded during test-set evaluation ({{ metrics.trained_at }}):</p>
+      <div class="metrics-kpi-grid">
+        <div class="kpi-box"><strong>{{ metrics.accuracy }}%</strong><span>Test Accuracy</span></div>
+        <div class="kpi-box"><strong>{{ metrics.precision }}%</strong><span>Precision</span></div>
+        <div class="kpi-box"><strong>{{ metrics.recall }}%</strong><span>Recall</span></div>
+        <div class="kpi-box"><strong>{{ metrics.f1_score }}%</strong><span>F1-Score</span></div>
+      </div>
+      <ul class="meta-list">
+        <li><strong>Architecture:</strong> {{ metrics.model_architecture }}</li>
+        <li><strong>Classes:</strong> {{ metrics.num_classes }}</li>
+        <li><strong>Total Dataset Images:</strong> {{ metrics.total_images }}</li>
+        <li><strong>Test Set Samples:</strong> {{ metrics.test_samples }}</li>
+      </ul>
+
+      {% if eval_plots.training_curves %}
+      <div class="eval-plot">
+        <h4>Training &amp; Validation Curves</h4>
+        <img src="{{ url_for('static', filename='images/evaluation/training_curves.png') }}" alt="Training curves" />
+      </div>
+      {% endif %}
+
+      {% if eval_plots.confusion_matrix %}
+      <div class="eval-plot">
+        <h4>Test Set Confusion Matrix</h4>
+        <img src="{{ url_for('static', filename='images/evaluation/confusion_matrix.png') }}" alt="Confusion matrix" />
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="alert alert-warning">
+        <strong>No Evaluation Metrics Yet:</strong> Metrics will appear here automatically after running <code>python train_model.py</code> on the PlantVillage dataset. We never display fabricated accuracy numbers.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

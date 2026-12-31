@@ -1,0 +1,30 @@
+# Python & Virtual Environments
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Environment & Secrets
+.env
+.env.*
+
+# Datasets & Imported Docs (too large / unnecessary for deployment)
+dataset/
+_gdrive_import/
+
+# Runtime Uploads & Prediction History
+static/uploads/*
+!static/uploads/.gitkeep
+!static/uploads/gradcam/
+static/uploads/gradcam/*
+!static/uploads/gradcam/.gitkeep
+models/prediction_history.json
+
+# Jupyter & OS Artifacts
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+*.log

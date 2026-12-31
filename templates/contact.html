@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Contact &amp; Project Info — PlantCare AI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <h1>Project &amp; Contact Information</h1>
+    <p>Academic B.Tech / Internship demonstration details and educational usage guidelines.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container contact-grid">
+    <div class="panel">
+      <h2>Project Overview</h2>
+      <p><strong>Title:</strong> Automated Plant Disease Detection Using Deep Learning</p>
+      <p><strong>Domain:</strong> Computer Vision, Precision Agriculture, Deep Learning</p>
+      <p><strong>Purpose:</strong> Final-year B.Tech academic &amp; internship demonstration showcasing end-to-end dataset preprocessing, CNN / MobileNetV2 training, Grad-CAM explainability, and Flask web deployment.</p>
+      <p><strong>Dataset Reference:</strong> <a href="https://www.kaggle.com/datasets/emmarex/plantdisease" target="_blank" rel="noopener">Kaggle PlantVillage Dataset (emmarex/plantdisease)</a></p>
+    </div>
+
+    <div class="panel">
+      <h2>Agricultural Disclaimer</h2>
+      <p>
+        All disease descriptions, prevention strategies, and treatment suggestions provided by PlantCare AI are intended strictly for <strong>educational and decision-support purposes</strong>.
+      </p>
+      <p>
+        Before applying chemical fungicides, bactericides, or pesticides on commercial or home crops, always verify local regulations and consult a certified agricultural extension specialist.
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}

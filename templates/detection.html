@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Detect Disease — PlantCare AI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <h1>Leaf Disease Detection</h1>
+    <p>Upload a plant leaf image for real-time deep learning classification, Grad-CAM explainability, and treatment guidance.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    {% if not model_ready %}
+    <div class="alert alert-warning">
+      <strong>Trained Model Not Found:</strong> No trained model was detected at <code>models/plant_disease_model.keras</code>.
+      The system will not generate fake predictions. Please download the PlantVillage dataset from Kaggle, place it in <code>dataset/</code>, and run <code>python train_model.py</code>.
+    </div>
+    {% endif %}
+
+    <div class="detect-layout">
+      <!-- Upload Panel -->
+      <div class="panel upload-panel">
+        <h2>1. Upload Leaf Image</h2>
+
+        <div class="drop-zone" id="dropZone" tabindex="0">
+          <input type="file" id="imageInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden />
+          <div class="drop-zone-prompt" id="dropPrompt">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <p><strong>Drag &amp; drop</strong> your leaf image here</p>
+            <span>Supports JPG, JPEG, PNG (max 10 MB)</span>
+            <button type="button" class="btn btn-outline" id="browseBtn">Browse Image</button>
+          </div>
+          <div class="preview-wrapper hidden" id="previewWrapper">
+            <img id="previewImage" src="" alt="Selected leaf preview" />
+            <span class="file-badge" id="fileNameBadge"></span>
+          </div>
+        </div>
+
+        <div class="upload-actions">
+          <button type="button" class="btn btn-primary" id="analyzeBtn" disabled>
+            <span id="analyzeBtnText">Analyze Image</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="resetBtn" disabled>Clear &amp; Reset</button>
+        </div>
+
+        <div class="loading-box hidden" id="loadingBox">
+          <div class="spinner"></div>
+          <div>
+            <strong>Analyzing leaf tissue...</strong>
+            <p>Running CNN inference &amp; generating Grad-CAM attention map.</p>
+          </div>
+        </div>
+
+        <div class="alert alert-error hidden" id="errorBox"></div>
+      </div>
+
+      <!-- Inline Results Summary Panel -->
+      <div class="panel result-panel" id="resultPanel">
+        <div class="empty-state" id="emptyResultState">
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <h3>Awaiting Leaf Scan</h3>
+          <p>Upload a leaf image and click <strong>Analyze Image</strong> to view diagnosis, confidence chart, Grad-CAM heatmap, and care recommendations.</p>
+        </div>
+
+        <div class="hidden" id="liveResultContent">
+          <div class="result-header-row">
+            <div>
+              <span class="status-badge" id="resStatusBadge">Status</span>
+              <h2 id="resDiseaseTitle">Disease Name</h2>
+              <p class="plant-subtitle">Identified Plant: <strong id="resPlantName">-</strong></p>
+            </div>
+            <div class="confidence-ring-box">
+              <div class="confidence-value" id="resConfidenceValue">0%</div>
+              <small>Confidence</small>
+            </div>
+          </div>
+
+          <div class="alert alert-warning hidden" id="resWarningBox"></div>
+
+          <div class="visual-compare-grid">
+            <div class="visual-box">
+              <span>Uploaded Image</span>
+              <img id="resUploadedImg" src="" alt="Uploaded leaf" />
+            </div>
+            <div class="visual-box" id="gradcamBox">
+              <span>Grad-CAM Attention Map</span>
+              <img id="resGradcamImg" src="" alt="Grad-CAM heatmap" />
+            </div>
+          </div>
+
+          <div class="top-preds-box">
+            <h4>Top Class Probabilities</h4>
+            <div id="topPredsBars"></div>
+          </div>
+
+          <div class="info-cards-grid">
+            <div class="info-card">
+              <h4>Observed Symptoms</h4>
+              <ul id="resSymptoms"></ul>
+            </div>
+            <div class="info-card">
+              <h4>Possible Causes</h4>
+              <ul id="resCauses"></ul>
+            </div>
+            <div class="info-card">
+              <h4>Prevention Methods</h4>
+              <ul id="resPrevention"></ul>
+            </div>
+            <div class="info-card">
+              <h4>Recommended Treatment (Educational)</h4>
+              <ul id="resTreatment"></ul>
+            </div>
+          </div>
+
+          <div class="result-footer-actions">
+            <button type="button" class="btn btn-primary" id="downloadReportBtn">Download Diagnostic Report</button>
+            <a href="{{ url_for('results_page') }}" class="btn btn-outline">Open Full Results View</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Supported Categories & Prediction History -->
+    <div class="extras-grid">
+      <div class="panel">
+        <div class="panel-header-flex">
+          <h3>Recent Prediction History</h3>
+          <button type="button" class="btn btn-ghost btn-sm" id="clearHistoryBtn">Clear History</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="muted-text">No predictions recorded yet.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header-flex">
+          <h3>Supported Disease Categories</h3>
+          <span class="badge-count" id="diseaseCountBadge">Loading...</span>
+        </div>
+        <div id="supportedCategoriesList" class="categories-pills"></div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

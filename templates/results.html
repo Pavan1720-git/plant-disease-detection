@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Results Dashboard — PlantCare AI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <h1>Diagnostic Results Dashboard</h1>
+    <p>Comprehensive breakdown of your latest leaf analysis, confidence distribution, and agronomic guidance.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" id="resultsPageContainer">
+    <div class="panel empty-state" id="noSavedResult">
+      <h3>No Recent Scan Found</h3>
+      <p>Run a leaf analysis on the Disease Detection page to view your full diagnostic dashboard here.</p>
+      <a href="{{ url_for('detection_page') }}" class="btn btn-primary">Go to Disease Detection</a>
+    </div>
+
+    <div class="hidden" id="savedResultDashboard">
+      <div class="panel">
+        <div class="result-header-row">
+          <div>
+            <span class="status-badge" id="dashStatusBadge">Status</span>
+            <h2 id="dashDiseaseTitle">-</h2>
+            <p class="plant-subtitle">Plant: <strong id="dashPlantName">-</strong> &bull; Scanned: <span id="dashTimestamp">-</span></p>
+          </div>
+          <div class="confidence-ring-box">
+            <div class="confidence-value" id="dashConfidence">0%</div>
+            <small>Confidence</small>
+          </div>
+        </div>
+
+        <div class="alert alert-warning hidden" id="dashWarningBox"></div>
+
+        <div class="visual-compare-grid">
+          <div class="visual-box">
+            <span>Uploaded Plant Leaf</span>
+            <img id="dashUploadedImg" src="" alt="Uploaded leaf" />
+          </div>
+          <div class="visual-box" id="dashGradcamBox">
+            <span>Grad-CAM Attention Heatmap</span>
+            <img id="dashGradcamImg" src="" alt="Grad-CAM heatmap" />
+          </div>
+        </div>
+
+        <div class="top-preds-box">
+          <h4>Prediction Confidence Distribution</h4>
+          <div id="dashTopPreds"></div>
+        </div>
+
+        <div class="info-cards-grid">
+          <div class="info-card"><h4>Symptoms</h4><ul id="dashSymptoms"></ul></div>
+          <div class="info-card"><h4>Possible Causes</h4><ul id="dashCauses"></ul></div>
+          <div class="info-card"><h4>Prevention Methods</h4><ul id="dashPrevention"></ul></div>
+          <div class="info-card"><h4>Treatment Recommendations (Educational)</h4><ul id="dashTreatment"></ul></div>
+        </div>
+
+        <div class="result-footer-actions">
+          <button type="button" class="btn btn-primary" id="dashDownloadBtn">Download Report (.txt)</button>
+          <a href="{{ url_for('detection_page') }}" class="btn btn-outline">Scan Another Leaf</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
