@@ -34,6 +34,7 @@ class InvalidImageError(ValueError):
 
 _cached_model: Optional[keras.Model] = None
 _cached_classes: Optional[List[str]] = None
+_cached_grad_model: Optional[keras.Model] = None
 
 
 def is_model_available() -> bool:
@@ -42,7 +43,7 @@ def is_model_available() -> bool:
 
 
 def load_model_and_classes() -> Tuple[keras.Model, List[str]]:
-    """Load and cache the trained model and class names."""
+    """Load and cache the trained model, class names, and warmup inference."""
     global _cached_model, _cached_classes
 
     if not is_model_available():
@@ -52,7 +53,9 @@ def load_model_and_classes() -> Tuple[keras.Model, List[str]]:
         )
 
     if _cached_model is None:
-        _cached_model = keras.models.load_model(MODEL_PATH)
+        _cached_model = keras.models.load_model(MODEL_PATH, compile=False)
+        # Warmup single forward pass at startup to avoid first-request latency
+        _cached_model(tf.zeros((1, IMG_SIZE[0], IMG_SIZE[1], 3), dtype=tf.float32), training=False)
     if _cached_classes is None:
         with open(CLASS_NAMES_PATH, "r", encoding="utf-8") as f:
             _cached_classes = json.load(f)
@@ -105,6 +108,7 @@ def generate_gradcam(
     Generate a Grad-CAM heatmap overlay showing which leaf regions drove the prediction.
     Works for both Baseline CNN and nested MobileNetV2 transfer-learning models.
     """
+    global _cached_grad_model
     try:
         # Locate target convolutional layer (handle nested MobileNetV2 base model)
         target_layer = None
@@ -117,19 +121,18 @@ def generate_gradcam(
                 target_layer = layer
 
         if nested_model is not None:
-            # Find last Conv2D inside the nested backbone
-            last_conv = None
-            for sub in nested_model.layers:
-                if isinstance(sub, keras.layers.Conv2D):
-                    last_conv = sub
-            if last_conv is None:
-                return None
-
-            # Build sub-model from nested_model input -> (last_conv, nested_output)
-            backbone_grad_model = keras.Model(
-                inputs=nested_model.inputs,
-                outputs=[last_conv.output, nested_model.output],
-            )
+            if _cached_grad_model is None:
+                last_conv = None
+                for sub in nested_model.layers:
+                    if isinstance(sub, keras.layers.Conv2D):
+                        last_conv = sub
+                if last_conv is None:
+                    return None
+                _cached_grad_model = keras.Model(
+                    inputs=nested_model.inputs,
+                    outputs=[last_conv.output, nested_model.output],
+                )
+            backbone_grad_model = _cached_grad_model
             # Re-run forward pass through outer layers before & after nested_model
             with tf.GradientTape() as tape:
                 x = tf.cast(batch_tensor, tf.float32)
@@ -144,12 +147,13 @@ def generate_gradcam(
                         x = layer(x, training=False)
                 loss = x[:, pred_index]
         elif target_layer is not None:
-            grad_model = keras.Model(
-                inputs=model.inputs,
-                outputs=[target_layer.output, model.output],
-            )
+            if _cached_grad_model is None:
+                _cached_grad_model = keras.Model(
+                    inputs=model.inputs,
+                    outputs=[target_layer.output, model.output],
+                )
             with tf.GradientTape() as tape:
-                conv_outputs, preds = grad_model(tf.cast(batch_tensor, tf.float32), training=False)
+                conv_outputs, preds = _cached_grad_model(tf.cast(batch_tensor, tf.float32), training=False)
                 loss = preds[:, pred_index]
         else:
             return None
@@ -183,7 +187,8 @@ def predict_disease(image_path: Path, gradcam_output_path: Optional[Path] = None
     model, class_names = load_model_and_classes()
     batch_tensor, rgb_uint8 = preprocess_image(image_path)
 
-    probs = model.predict(batch_tensor, verbose=0)[0]
+    # Direct forward pass is much faster and lighter on memory than model.predict()
+    probs = model(tf.cast(batch_tensor, tf.float32), training=False).numpy()[0]
     top_indices = np.argsort(probs)[::-1][:3]
 
     best_idx = int(top_indices[0])
