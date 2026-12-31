@@ -1,23 +1,36 @@
 """
 Inference, Leaf Validation, and Grad-CAM Explainability Module.
 
-Uses the exact same preprocessing (224x224 resize, [0, 1] float32 normalization)
-as train_model.py.
+Supports:
+- Full TensorFlow/Keras (.keras) with Grad-CAM when TensorFlow is installed
+- Lightweight LiteRT / TFLite (.tflite) for low-memory cloud hosting (e.g. Render 512MB Free Tier)
+Uses the exact same preprocessing (224x224 resize, [0, 1] float32 normalization) as train_model.py.
 """
 
 import json
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
-import tensorflow as tf
 from PIL import Image, UnidentifiedImageError
-from tensorflow import keras
+
+try:
+    from ai_edge_litert.interpreter import Interpreter as LiteRTInterpreter
+except ImportError:
+    LiteRTInterpreter = None
+
+try:
+    import tensorflow as tf
+    from tensorflow import keras
+except ImportError:
+    tf = None
+    keras = None
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "models" / "plant_disease_model.keras"
+TFLITE_MODEL_PATH = BASE_DIR / "models" / "plant_disease_model.tflite"
 CLASS_NAMES_PATH = BASE_DIR / "models" / "class_names.json"
 IMG_SIZE = (224, 224)
 
@@ -33,19 +46,25 @@ class InvalidImageError(ValueError):
     """Raised when an uploaded file cannot be decoded as a valid RGB image."""
 
 
-_cached_model: Optional[keras.Model] = None
+_cached_model: Optional[Any] = None
+_cached_backend: Optional[str] = None
 _cached_classes: Optional[List[str]] = None
-_cached_grad_model: Optional[keras.Model] = None
+_cached_grad_model: Optional[Any] = None
 
 
 def is_model_available() -> bool:
-    """Return True if both the trained Keras model and class mapping exist."""
-    return MODEL_PATH.exists() and CLASS_NAMES_PATH.exists()
+    """Return True if class mapping and at least one trained model artifact exist."""
+    has_model = (
+        (LiteRTInterpreter is not None and TFLITE_MODEL_PATH.exists())
+        or (tf is not None and MODEL_PATH.exists())
+        or (tf is not None and TFLITE_MODEL_PATH.exists())
+    )
+    return CLASS_NAMES_PATH.exists() and has_model
 
 
-def load_model_and_classes() -> Tuple[keras.Model, List[str]]:
+def load_model_and_classes() -> Tuple[Any, List[str]]:
     """Load and cache the trained model, class names, and warmup inference."""
-    global _cached_model, _cached_classes
+    global _cached_model, _cached_backend, _cached_classes
 
     if not is_model_available():
         raise ModelNotTrainedError(
@@ -54,9 +73,21 @@ def load_model_and_classes() -> Tuple[keras.Model, List[str]]:
         )
 
     if _cached_model is None:
-        _cached_model = keras.models.load_model(MODEL_PATH, compile=False)
-        # Warmup single forward pass at startup to avoid first-request latency
-        _cached_model(tf.zeros((1, IMG_SIZE[0], IMG_SIZE[1], 3), dtype=tf.float32), training=False)
+        if LiteRTInterpreter is not None and TFLITE_MODEL_PATH.exists():
+            interp = LiteRTInterpreter(model_path=str(TFLITE_MODEL_PATH))
+            interp.allocate_tensors()
+            _cached_model = interp
+            _cached_backend = "tflite"
+        elif keras is not None and MODEL_PATH.exists():
+            _cached_model = keras.models.load_model(MODEL_PATH, compile=False)
+            _cached_model(tf.zeros((1, IMG_SIZE[0], IMG_SIZE[1], 3), dtype=tf.float32), training=False)
+            _cached_backend = "keras"
+        elif tf is not None and TFLITE_MODEL_PATH.exists():
+            interp = tf.lite.Interpreter(model_path=str(TFLITE_MODEL_PATH))
+            interp.allocate_tensors()
+            _cached_model = interp
+            _cached_backend = "tflite"
+
     if _cached_classes is None:
         with open(CLASS_NAMES_PATH, "r", encoding="utf-8") as f:
             _cached_classes = json.load(f)
@@ -91,7 +122,6 @@ def compute_leaf_color_ratio(rgb_uint8: np.ndarray) -> float:
     to warn users if they upload unrelated images (e.g., faces, screenshots, documents).
     """
     hsv = cv2.cvtColor(rgb_uint8, cv2.COLOR_RGB2HSV)
-    # Green to yellow-brown foliage hue range in OpenCV HSV (0-179)
     lower_foliage = np.array([15, 25, 25], dtype=np.uint8)
     upper_foliage = np.array([95, 255, 255], dtype=np.uint8)
     mask = cv2.inRange(hsv, lower_foliage, upper_foliage)
@@ -99,19 +129,20 @@ def compute_leaf_color_ratio(rgb_uint8: np.ndarray) -> float:
 
 
 def generate_gradcam(
-    model: keras.Model,
+    model: Any,
     batch_tensor: np.ndarray,
     rgb_uint8: np.ndarray,
     pred_index: int,
     output_path: Path,
 ) -> Optional[str]:
     """
-    Generate a Grad-CAM heatmap overlay showing which leaf regions drove the prediction.
-    Works for both Baseline CNN and nested MobileNetV2 transfer-learning models.
+    Generate a Grad-CAM heatmap overlay when running the full Keras backend.
     """
+    if tf is None or keras is None or _cached_backend != "keras":
+        return None
+
     global _cached_grad_model
     try:
-        # Locate target convolutional layer (handle nested MobileNetV2 base model)
         target_layer = None
         nested_model = None
         for layer in model.layers:
@@ -134,7 +165,6 @@ def generate_gradcam(
                     outputs=[last_conv.output, nested_model.output],
                 )
             backbone_grad_model = _cached_grad_model
-            # Re-run forward pass through outer layers before & after nested_model
             with tf.GradientTape() as tape:
                 x = tf.cast(batch_tensor, tf.float32)
                 conv_outputs = None
@@ -188,10 +218,16 @@ def predict_disease(image_path: Path, gradcam_output_path: Optional[Path] = None
     model, class_names = load_model_and_classes()
     batch_tensor, rgb_uint8 = preprocess_image(image_path)
 
-    # Direct forward pass is much faster and lighter on memory than model.predict()
-    probs = model(tf.cast(batch_tensor, tf.float32), training=False).numpy()[0]
-    top_indices = np.argsort(probs)[::-1][:3]
+    if _cached_backend == "tflite":
+        in_det = model.get_input_details()[0]
+        out_det = model.get_output_details()[0]
+        model.set_tensor(in_det["index"], batch_tensor.astype(np.float32))
+        model.invoke()
+        probs = model.get_tensor(out_det["index"])[0]
+    else:
+        probs = model(tf.cast(batch_tensor, tf.float32), training=False).numpy()[0]
 
+    top_indices = np.argsort(probs)[::-1][:3]
     best_idx = int(top_indices[0])
     best_class = class_names[best_idx]
     confidence = round(float(probs[best_idx]) * 100.0, 2)
